@@ -1,0 +1,109 @@
+name: rfi_gc_q1
+description: RFI automation for mid-sized general contractors
+
+
+# ════════════════════════════════════════════════════════════
+# TEMPLATE EMAIL
+# What you're aiming for. AI will personalize based on lead data.
+# ════════════════════════════════════════════════════════════
+
+template_email: |
+  Hey {first_name},
+
+  [personalized opening about their company - 1-2 sentences]
+
+  [one pain point relevant to their role]
+
+  [soft question CTA]
+
+
+# ════════════════════════════════════════════════════════════
+# PROMPT TO AI
+# Instructions for how to customize the template.
+# ════════════════════════════════════════════════════════════
+
+prompt: |
+  Write a personalized cold email for {first_name} at {company}.
+  
+  Keep it under 100 words total.
+  
+  Rules:
+  - Reference something specific from their company description or industry
+  - Pick ONE pain point that fits their role/company size
+  - End with a question, not a demand
+  - No exclamation marks
+  - No "hope this finds you well" or similar filler
+  - Sound like a human, not a marketer
+
+
+# ════════════════════════════════════════════════════════════
+# WHAT WE'RE SELLING
+# Context about the offer for the AI to reference.
+# ════════════════════════════════════════════════════════════
+
+offering: |
+  We build custom RFI automation systems for mid-sized general contractors.
+  AI-powered document search across drawings, specs, submittals, past RFIs.
+  Integrates with Procore, email, shared drives - no platform switch required.
+  Typical results: 50-65% reduction in RFI processing time.
+
+
+# ════════════════════════════════════════════════════════════
+# PAIN POINTS
+# AI picks one that fits the lead's situation.
+# ════════════════════════════════════════════════════════════
+
+pain_points:
+  - PMs spend 13+ hours/week searching for project data
+  - RFIs cost $2,000-$3,000 each to process
+  - 22% of RFIs go unanswered
+  - 13% of RFIs are unnecessary - answer already exists in docs
+  - 9.7 day average response time
+  - Juggling 6+ disconnected systems
+  - Still using spreadsheets and email for RFI tracking
+
+
+# ════════════════════════════════════════════════════════════
+# EXAMPLE EMAILS
+# Shows the AI what good output looks like.
+# ════════════════════════════════════════════════════════════
+
+examples:
+  - context: VP of Operations at a healthcare-focused GC
+    email: |
+      Hey Mike,
+
+      Saw that Ridgeline focuses on healthcare builds - those tend to generate 
+      brutal RFI volumes with all the MEP complexity and code requirements.
+
+      Been working with a few GCs your size on automating the document search 
+      side of RFI management. One team cut response time from 10 days to under 
+      3 just by having AI surface answers from existing specs and past RFIs.
+
+      Worth a quick conversation to see if it fits how your team works?
+
+  - context: Project Manager at a commercial GC  
+    email: |
+      Hey Sarah,
+
+      Running commercial projects in the $10-30M range usually means your PMs 
+      are buried in RFIs without the admin support bigger firms have.
+
+      We've been helping contractors automate the worst part - searching through 
+      drawings, specs, and old RFIs to find answers that already exist. Cuts 
+      the back-and-forth significantly.
+
+      Is RFI management a bottleneck for your team right now?
+
+  - context: COO at a growing multi-state GC
+    email: |
+      Hey David,
+
+      Noticed Blackburn has grown to 150+ people across multiple companies - 
+      that scale usually means RFI coordination between teams becomes a time sink.
+
+      We build AI tools that let PMs search all project docs instantly instead 
+      of digging through folders and email threads. Most teams we work with 
+      were losing 10+ hours a week to that.
+
+      Is document search something you've been thinking about solving?

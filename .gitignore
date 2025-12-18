@@ -1,0 +1,18 @@
+# Secrets
+.env
+
+# Data files - all CSVs everywhere
+**/*.csv
+*.csv
+
+# Test outputs
+tests/*.json
+
+# Python
+__pycache__/
+*.pyc
+venv/
+.venv/
+
+# System
+.DS_Store
