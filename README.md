@@ -28,7 +28,16 @@ Automated system to generate personalized cold outreach emails from LinkedIn Sal
 └──────────────────────────────┬──────────────────────────────────────┘
                                ▼
 ┌─────────────────────────────────────────────────────────────────────┐
-│  4. ENRICH EMAILS                                                   │
+│  4. FILTER EMAILS                                                   │
+│     Run: python scripts/filter.py                                   │
+│                                                                     │
+│     • Removes rows without findymail_email                          │
+│     • Reports discovery rate stats                                  │
+│     • Replaces file in stage_2_findymail/                           │
+└──────────────────────────────┬──────────────────────────────────────┘
+                               ▼
+┌─────────────────────────────────────────────────────────────────────┐
+│  5. ENRICH EMAILS                                                   │
 │     Run: python scripts/enrich.py                                   │
 │                                                                     │
 │     • Prompts to select campaign (from campaigns/*.yaml)            │
@@ -39,7 +48,7 @@ Automated system to generate personalized cold outreach emails from LinkedIn Sal
 └──────────────────────────────┬──────────────────────────────────────┘
                                ▼
 ┌─────────────────────────────────────────────────────────────────────┐
-│  5. INSTANTLY (manual)                                              │
+│  6. INSTANTLY (manual)                                              │
 │     Upload CSV from stage_3_enriched/                               │
 │     Move file to stage_4_archived/                                  │
 └─────────────────────────────────────────────────────────────────────┘
@@ -53,6 +62,7 @@ leads/
 │   └── rfi_gc_q1.yaml
 ├── scripts/
 │   ├── process.py          ← Format + dedup + move
+│   ├── filter.py           ← Remove rows without emails
 │   └── enrich.py           ← AI email generation
 ├── stage_1_raw/            ← Drop raw Vayne CSVs here
 ├── stage_2_findymail/      ← After process / before+after Findymail
@@ -89,10 +99,13 @@ python scripts/process.py
 
 # Step 2: Findymail (manual upload/download)
 
-# Step 3: Generate emails
+# Step 3: Filter to emails only
+python scripts/filter.py
+
+# Step 4: Generate emails
 python scripts/enrich.py
 
-# Step 4: Upload to Instantly (manual)
+# Step 5: Upload to Instantly (manual)
 ```
 
 ## Campaign Configs
