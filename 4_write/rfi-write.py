@@ -1,8 +1,8 @@
 """
 rfi-write.py - Generate RFI cold emails using Claude AI
 
-Reads enriched CSV from 4_write/, generates personalized emails,
-and moves to 5_uploaded/
+Reads enriched CSV from 4_write/, generates personalized emails
+based on 3 archetypes, and moves to 5_ready/
 
 Usage:
     python rfi-write.py              # Interactive mode
@@ -33,96 +33,158 @@ client = anthropic.Anthropic(api_key=os.getenv("ANTHROPIC_API_KEY"))
 
 # Model settings
 MODEL = "claude-3-5-haiku-20241022"
-MAX_TOKENS = 400
-TEMPERATURE = 0.7
+MAX_TOKENS = 500
+TEMPERATURE = 0.8
 
 
 # ==============================================================================
-# HARDCODED CAMPAIGN: RFI AUTOMATION FOR GENERAL CONTRACTORS
+# ARCHETYPES
+# ==============================================================================
+
+# Keywords to detect archetype from job title
+ARCHETYPE_KEYWORDS = {
+    "operator": [
+        "coo", "chief operating", "vp op", "vice president op", "director of op",
+        "operations manager", "ops manager", "operations director"
+    ],
+    "builder": [
+        "project manager", "pm", "project exec", "superintendent", "site manager",
+        "field manager", "construction manager", "estimator", "preconstruction"
+    ],
+    "owner": [
+        "ceo", "chief executive", "president", "founder", "owner", "principal",
+        "managing partner", "partner"
+    ]
+}
+
+def detect_archetype(job_title: str) -> str:
+    """Detect archetype from job title. Default to 'builder' if unclear."""
+    title_lower = job_title.lower() if job_title else ""
+    
+    for archetype, keywords in ARCHETYPE_KEYWORDS.items():
+        for keyword in keywords:
+            if keyword in title_lower:
+                return archetype
+    
+    return "builder"  # Default - most common
+
+
+# ==============================================================================
+# CAMPAIGN COPY
 # ==============================================================================
 
 OFFERING = """
-AI-powered document search for RFI response.
-Search drawings, specs, submittals, past RFIs instantly.
-Integrates with Procore, email, shared drives.
-Result: 50-65% reduction in RFI processing time.
+We're an integration company. We connect AI to YOUR project data - drawings, 
+specs, submittals, past RFIs - so PMs can search everything instantly instead 
+of digging through folders and email threads. Works with Procore, shared drives, 
+whatever you're already using. Nothing new to learn.
 """
 
-# Tier 1: Revenue data available (most specific)
-TEMPLATE_TIER_1 = """Hey {first_name},
+# The Operator - cares about systems, efficiency, time back
+TEMPLATE_OPERATOR = """Hey {first_name},
 
-Ran the numbers on {company}.
+{personalized_opener}
 
-At ${rfi_revenue_millions}M in annual volume, you're processing roughly {rfi_annual_rfis} RFIs a year. That's {rfi_annual_hours:,} hours of PM time on receive-log-route-relay. Just admin. Not even counting submittals.
+At {company}'s size, your PMs are probably burning {rfi_hours_per_week}+ hours a week just on RFI logistics. Receive, log, route, chase, relay. Repeat. That's {rfi_annual_hours:,} hours a year on admin that doesn't build anything.
 
-We built an AI doc search that cuts that in half. PMs ask a question, it pulls the answer from your drawings, specs, and past RFIs. Works with Procore, email, whatever you're using.
+Everyone's pitching AI tools right now. We're not that. We're an integration company - we connect AI to your actual project data so PMs can search drawings, specs, and past RFIs instantly. No new platform. Plugs into whatever you're already using.
+
+If you're skeptical, I get it. But if this could work, the math is hard to ignore.
 
 Worth a 15-min look?"""
 
-# Tier 2: Employee count only (estimated)
-TEMPLATE_TIER_2 = """Hey {first_name},
+# The Builder - in the trenches, feels the pain daily
+TEMPLATE_BUILDER = """Hey {first_name},
 
-Did some back-of-napkin math on {company}.
+{personalized_opener}
 
-At {rfi_employee_count} people, you're likely processing {rfi_annual_rfis}+ RFIs a year. That's {rfi_hours_per_week} hours a week of PM time on receive-log-route-relay. Just the admin loop. Not even counting submittals.
+You're probably spending {rfi_hours_per_week}+ hours a week on RFI admin. Logging, routing, chasing responses, searching through folders for answers that already exist somewhere. It's brutal.
 
-We built an AI doc search that cuts that in half. PMs ask a question, it pulls the answer from your drawings, specs, and past RFIs. Plugs into whatever you're already using.
+I know everyone's selling AI right now. This isn't another tool you have to learn. We build integrations that let you search all your project docs - drawings, specs, past RFIs - from one place. Ask a question, get the answer. Works with Procore, email, shared drives.
 
-Is RFI turnaround a bottleneck right now?"""
+Half the time the answer's already in your docs. The other half, at least you're not digging.
 
-# Tier 3: No data (fallback)
-TEMPLATE_TIER_3 = """Hey {first_name},
+Is RFI turnaround eating your week right now?"""
 
-Mid-sized GCs like {company} typically burn 600+ hours a year on RFI admin. That's 15 weeks of PM time on receive-log-route-relay. Just pushing paper. Not even counting submittals.
+# The Owner - cares about money, growth, competitive edge
+TEMPLATE_OWNER = """Hey {first_name},
 
-We built an AI doc search that cuts that in half. PMs ask a question, it pulls the answer from your drawings, specs, and past RFIs. Works with Procore, email, shared drives.
+{personalized_opener}
+
+Quick math on {company}: at your volume, you're likely processing {rfi_annual_rfis}+ RFIs a year. That's {rfi_annual_hours:,} hours of PM time on receive-log-route-relay. Just admin. Before submittals, before change orders, before the actual building.
+
+Everyone's got an AI pitch right now. We're not a tool company - we're integrators. We connect AI to your actual project data so it can surface answers from your drawings, specs, and past RFIs. Your data, not generic training.
+
+If it works, you're buying back PM capacity without adding headcount. If it doesn't, you've lost 15 minutes.
+
+Worth a look?"""
+
+# Fallback for tier 3 (no data)
+TEMPLATE_FALLBACK = """Hey {first_name},
+
+{personalized_opener}
+
+Mid-sized GCs like {company} typically burn 600+ hours a year on RFI admin. That's 15 weeks of PM time on receive-log-route-relay. Just pushing paper.
+
+I know everyone's selling AI tools right now. We're different - we're an integration company. We connect AI to your actual project docs so PMs can search drawings, specs, and past RFIs instantly. Your data, not generic training. Plugs into whatever you're already using.
+
+Half skeptical? Makes sense. But if this could work, the value's there.
 
 Is RFI turnaround something you've been thinking about?"""
 
-PROMPT_INSTRUCTIONS = """Write a cold email for {first_name} at {company}.
 
-Use the template provided - keep the structure and stats exactly as given.
-Your only job is to make minor adjustments for natural flow.
+PROMPT_INSTRUCTIONS = """You are writing a cold email for {first_name}, a {archetype_label} at {company}.
 
-Rules:
-- Keep it under 90 words
+THEIR COMPANY DESCRIPTION:
+{company_description}
+
+YOUR TASK:
+1. Write a personalized opener (1-2 sentences max) that references something specific about their company from the description above. This should feel like you actually looked them up. If the description is empty or generic, use something about their role or industry instead.
+
+2. Then use the template below - keep the structure, stats, and objection-handling exactly as written. Only adjust for natural flow.
+
+TEMPLATE TO USE:
+{template}
+
+RULES:
+- The personalized opener should be specific and observational, not complimentary
 - Do NOT change the calculated numbers
 - Do NOT add exclamation marks
-- Do NOT add "hope this finds you well" or filler
+- Do NOT add "hope this finds you well" or any filler
 - Do NOT add a sign-off or signature
-- Sound like a person, not a marketer
-- Keep sentences short and punchy"""
+- Keep it under 100 words total
+- Sound like a person who did 2 minutes of research, not a marketer
+- Match the company's tone if they seem formal/casual based on description
+
+OUTPUT FORMAT:
+Just write the email. No preamble, no "Here's the email:", just the email itself."""
 
 
 # ==============================================================================
 # EMAIL GENERATION
 # ==============================================================================
 
-def get_template(tier: int) -> str:
-    """Get template based on data tier."""
-    if tier == 1:
-        return TEMPLATE_TIER_1
-    elif tier == 2:
-        return TEMPLATE_TIER_2
-    else:
-        return TEMPLATE_TIER_3
-
-
-def fill_template(template: str, row: dict) -> str:
-    """Fill template with row data."""
-    # Build format dict from row
-    format_dict = {
-        "first_name": row.get("first_name", "").strip(),
-        "company": row.get("company", "").strip(),
-        "rfi_employee_count": row.get("rfi_employee_count", ""),
-        "rfi_revenue_millions": row.get("rfi_revenue_millions", ""),
-        "rfi_annual_rfis": row.get("rfi_annual_rfis", ""),
-        "rfi_annual_hours": int(row.get("rfi_annual_hours", 0) or 0),
-        "rfi_annual_cost": int(row.get("rfi_annual_cost", 0) or 0),
-        "rfi_hours_per_week": row.get("rfi_hours_per_week", ""),
+def get_archetype_label(archetype: str) -> str:
+    """Human-readable archetype label."""
+    labels = {
+        "operator": "operations leader",
+        "builder": "project manager",
+        "owner": "company leader"
     }
+    return labels.get(archetype, "construction professional")
+
+
+def get_template(archetype: str, tier: int) -> str:
+    """Get template based on archetype and data tier."""
+    if tier == 3:
+        return TEMPLATE_FALLBACK
     
-    return template.format(**format_dict)
+    templates = {
+        "operator": TEMPLATE_OPERATOR,
+        "builder": TEMPLATE_BUILDER,
+        "owner": TEMPLATE_OWNER
+    }
+    return templates.get(archetype, TEMPLATE_BUILDER)
 
 
 def build_prompt(row: dict) -> str:
@@ -131,54 +193,54 @@ def build_prompt(row: dict) -> str:
     company = row.get("company", "").strip()
     job_title = row.get("job_title", "").strip()
     company_desc = row.get("company_description", "").strip()
-    industry = row.get("industry", "").strip()
     
     tier = int(row.get("rfi_data_tier", 3) or 3)
-    template = get_template(tier)
-    filled_template = fill_template(template, row)
+    archetype = detect_archetype(job_title)
+    archetype_label = get_archetype_label(archetype)
+    template = get_template(archetype, tier)
     
-    prompt = f"""LEAD:
-- Name: {first_name}
-- Title: {job_title}
-- Company: {company}
-- Industry: {industry or 'Construction'}
-- Description: {company_desc[:500] if company_desc else 'N/A'}
+    # Pre-fill template with data (except personalized_opener)
+    format_dict = {
+        "first_name": first_name,
+        "company": company,
+        "rfi_employee_count": row.get("rfi_employee_count", ""),
+        "rfi_revenue_millions": row.get("rfi_revenue_millions", ""),
+        "rfi_annual_rfis": row.get("rfi_annual_rfis", ""),
+        "rfi_annual_hours": int(row.get("rfi_annual_hours", 0) or 0),
+        "rfi_annual_cost": int(row.get("rfi_annual_cost", 0) or 0),
+        "rfi_hours_per_week": row.get("rfi_hours_per_week", ""),
+        "personalized_opener": "{personalized_opener}",  # AI fills this
+    }
+    
+    filled_template = template.format(**format_dict)
+    
+    prompt = PROMPT_INSTRUCTIONS.format(
+        first_name=first_name,
+        archetype_label=archetype_label,
+        company=company,
+        company_description=company_desc[:800] if company_desc else "(No description available)",
+        template=filled_template
+    )
+    
+    return prompt, archetype
 
-CALCULATED METRICS (Tier {tier}):
-- Annual RFIs: {row.get('rfi_annual_rfis', '')}
-- Annual Hours: {row.get('rfi_annual_hours', '')}
-- Hours/Week: {row.get('rfi_hours_per_week', '')}
 
-PRE-FILLED TEMPLATE:
-{filled_template}
-
-WHAT WE OFFER:
-{OFFERING}
-
-INSTRUCTIONS:
-{PROMPT_INSTRUCTIONS.format(first_name=first_name, company=company)}
-
-Write the final email. Keep the numbers and structure, just smooth out the language:"""
-
-    return prompt
-
-
-def generate_email(row: dict) -> tuple[str, str]:
+def generate_email(row: dict) -> tuple[str, str, str]:
     """
     Generate email for a lead.
-    Returns: (email_text, status)
+    Returns: (email_text, status, archetype)
     """
     email_address = row.get("findymail_email", "").strip()
     if not email_address:
-        return "", "no_email"
+        return "", "no_email", ""
     
     first_name = row.get("first_name", "").strip()
     company = row.get("company", "").strip()
     
     if not first_name or not company:
-        return "", "missing_data"
+        return "", "missing_data", ""
     
-    prompt = build_prompt(row)
+    prompt, archetype = build_prompt(row)
     
     try:
         response = client.messages.create(
@@ -189,7 +251,7 @@ def generate_email(row: dict) -> tuple[str, str]:
         )
         
         email_text = response.content[0].text.strip()
-        return email_text, "success"
+        return email_text, "success", archetype
         
     except anthropic.RateLimitError:
         print("    Rate limited, waiting 60s...")
@@ -198,7 +260,7 @@ def generate_email(row: dict) -> tuple[str, str]:
         
     except Exception as e:
         print(f"    API Error: {str(e)[:100]}")
-        return "", "error"
+        return "", "error", ""
 
 
 # ==============================================================================
@@ -239,10 +301,10 @@ def select_file() -> Path:
         print("Invalid selection. Try again.")
 
 
-def process_file(csv_path: Path, limit: int = None) -> tuple[int, int, int, Path]:
+def process_file(csv_path: Path, limit: int = None) -> tuple[int, int, int, dict, Path]:
     """
     Process CSV, generate emails.
-    Returns: (success_count, skip_count, error_count, output_path)
+    Returns: (success_count, skip_count, error_count, archetype_counts, output_path)
     """
     # Read
     with open(csv_path, "r", encoding="utf-8") as f:
@@ -251,7 +313,7 @@ def process_file(csv_path: Path, limit: int = None) -> tuple[int, int, int, Path
         rows = list(reader)
     
     # Add output columns
-    for col in ["generated_email", "write_status", "written_at"]:
+    for col in ["generated_email", "write_status", "archetype", "written_at"]:
         if col not in fieldnames:
             fieldnames.append(col)
     
@@ -261,6 +323,7 @@ def process_file(csv_path: Path, limit: int = None) -> tuple[int, int, int, Path
     success_count = 0
     skip_count = 0
     error_count = 0
+    archetype_counts = {"operator": 0, "builder": 0, "owner": 0}
     
     print(f"\nGenerating {total} emails...")
     print("─" * 50)
@@ -276,15 +339,17 @@ def process_file(csv_path: Path, limit: int = None) -> tuple[int, int, int, Path
         tier = row.get("rfi_data_tier", "?")
         print(f"  [{i+1}/{total}] {first_name} @ {company}...", end=" ", flush=True)
         
-        email_text, status = generate_email(row)
+        email_text, status, archetype = generate_email(row)
         
         row["generated_email"] = email_text
         row["write_status"] = status
+        row["archetype"] = archetype
         row["written_at"] = datetime.now().isoformat()
         
         if status == "success":
             success_count += 1
-            print(f"✓ (T{tier})")
+            archetype_counts[archetype] = archetype_counts.get(archetype, 0) + 1
+            print(f"✓ (T{tier}/{archetype[0].upper()})")
         elif status == "no_email":
             skip_count += 1
             print("skipped (no email)")
@@ -301,7 +366,7 @@ def process_file(csv_path: Path, limit: int = None) -> tuple[int, int, int, Path
         if status == "success":
             time.sleep(0.3)
     
-    return success_count, skip_count, error_count, output_path
+    return success_count, skip_count, error_count, archetype_counts, output_path
 
 
 def main():
@@ -326,7 +391,7 @@ def main():
         row_count = sum(1 for _ in f) - 1
     
     process_count = row_count if args.test is None else min(args.test, row_count)
-    est_cost = (process_count * 1000 / 1_000_000 * 1.0) + (process_count * 200 / 1_000_000 * 5.0)
+    est_cost = (process_count * 1200 / 1_000_000 * 1.0) + (process_count * 300 / 1_000_000 * 5.0)
     
     print(f"\n{'─'*50}")
     print(f"Rows to process: {process_count}")
@@ -339,7 +404,7 @@ def main():
             print("Cancelled.")
             sys.exit(0)
     
-    success, skip, error, output_path = process_file(csv_path, args.test)
+    success, skip, error, archetype_counts, output_path = process_file(csv_path, args.test)
     
     if args.test is None:
         os.remove(csv_path)
@@ -351,6 +416,10 @@ def main():
     print(f"Emails generated: {success}")
     print(f"Skipped: {skip}")
     print(f"Errors: {error}")
+    print(f"\nArchetype breakdown:")
+    print(f"  Operators: {archetype_counts.get('operator', 0)}")
+    print(f"  Builders:  {archetype_counts.get('builder', 0)}")
+    print(f"  Owners:    {archetype_counts.get('owner', 0)}")
     print(f"\nOutput: 5_ready/{output_path.name}")
     print(f"\nNext step: Upload to Instantly")
 
