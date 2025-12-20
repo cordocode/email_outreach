@@ -4,15 +4,17 @@ filter.py - Remove rows without emails after Findymail enrichment
 Takes Findymail-enriched CSVs and:
 - Removes rows without findymail_email
 - Reports discovery rate statistics
-- Replaces file in stage_2_findymail/
+- Moves output to 3_enrich/
+- Deletes original from 2_findymail/
 
 Usage:
-    python scripts/filter.py              # Interactive file selection
-    python scripts/filter.py --all        # Process all CSVs in stage_2_findymail/
+    python filter.py              # Interactive file selection
+    python filter.py --all        # Process all CSVs in 2_findymail/
 """
 
 import sys
 import csv
+import os
 import argparse
 from pathlib import Path
 from datetime import datetime
@@ -20,15 +22,16 @@ from datetime import datetime
 # Project paths
 SCRIPT_DIR = Path(__file__).parent
 PROJECT_ROOT = SCRIPT_DIR.parent
-STAGE_2_DIR = PROJECT_ROOT / "stage_2_findymail"
+INPUT_DIR = SCRIPT_DIR  # 2_findymail/
+OUTPUT_DIR = PROJECT_ROOT / "3_enrich"
 
 # Email column from Findymail
 EMAIL_COLUMN = "findymail_email"
 
 
 def get_files_to_process() -> list[Path]:
-    """Get all CSV files in stage_2."""
-    return sorted(STAGE_2_DIR.glob("*.csv"))
+    """Get all CSV files in 2_findymail/."""
+    return sorted([f for f in INPUT_DIR.glob("*.csv")])
 
 
 def check_has_email_column(csv_path: Path) -> bool:
@@ -43,8 +46,8 @@ def select_file() -> list[Path]:
     files = get_files_to_process()
     
     if not files:
-        print(f"\nERROR: No CSV files found in {STAGE_2_DIR.name}/")
-        print("Run Findymail first, then drop results back in stage_2_findymail/")
+        print(f"\nERROR: No CSV files found in 2_findymail/")
+        print("Run Findymail first, then drop results back in 2_findymail/")
         sys.exit(1)
     
     # Check which files have been through Findymail
@@ -95,10 +98,10 @@ def select_file() -> list[Path]:
         print("Invalid selection. Try again.")
 
 
-def filter_file(csv_path: Path) -> tuple[int, int, int]:
+def filter_file(csv_path: Path) -> tuple[int, int, int, float, Path]:
     """
     Filter a CSV file, removing rows without emails.
-    Returns: (total_rows, kept_rows, removed_rows)
+    Returns: (total_rows, kept_rows, removed_rows, discovery_rate, output_path)
     """
     # Read all rows
     with open(csv_path, "r", encoding="utf-8") as f:
@@ -125,13 +128,17 @@ def filter_file(csv_path: Path) -> tuple[int, int, int]:
     # Calculate discovery rate
     discovery_rate = (kept_rows / total_rows * 100) if total_rows > 0 else 0
     
-    # Write filtered file (replace original)
-    with open(csv_path, "w", encoding="utf-8", newline="") as f:
+    # Write to 3_enrich/
+    output_path = OUTPUT_DIR / csv_path.name
+    with open(output_path, "w", encoding="utf-8", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=fieldnames)
         writer.writeheader()
         writer.writerows(rows_with_email)
     
-    return total_rows, kept_rows, removed_rows, discovery_rate
+    # Delete original from 2_findymail/
+    os.remove(csv_path)
+    
+    return total_rows, kept_rows, removed_rows, discovery_rate, output_path
 
 
 def main():
@@ -148,7 +155,7 @@ def main():
     if args.all:
         files = [f for f in get_files_to_process() if check_has_email_column(f)]
         if not files:
-            print(f"\nERROR: No enriched CSV files found in {STAGE_2_DIR.name}/")
+            print(f"\nERROR: No enriched CSV files found in 2_findymail/")
             sys.exit(1)
         print(f"\nProcessing all {len(files)} enriched files...")
     else:
@@ -164,7 +171,7 @@ def main():
         print(f"Filtering: {csv_path.name}")
         print("─" * 50)
         
-        total, kept, removed, rate = filter_file(csv_path)
+        total, kept, removed, rate, output_path = filter_file(csv_path)
         
         total_all += total
         kept_all += kept
@@ -174,7 +181,8 @@ def main():
         print(f"  With email:      {kept}")
         print(f"  Without email:   {removed}")
         print(f"  Discovery rate:  {rate:.1f}%")
-        print(f"  ✓ File updated in place")
+        print(f"  → Moved to 3_enrich/{output_path.name}")
+        print(f"  ✓ Deleted original from 2_findymail/")
     
     # Summary
     print("\n" + "=" * 50)
@@ -189,7 +197,7 @@ def main():
         print(f"Rows removed:        {removed_all}")
         print(f"Overall discovery:   {overall_rate:.1f}%")
     
-    print(f"\nNext step: Run python scripts/enrich.py")
+    print(f"\nNext step: cd ../3_enrich && python enrich.py")
 
 
 if __name__ == "__main__":

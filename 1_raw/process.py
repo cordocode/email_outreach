@@ -5,14 +5,14 @@ Takes raw LinkedIn Sales Navigator / Vayne exports and:
 - Cleans/renames columns
 - Dedupes against master-leads.csv
 - Deletes original file
-- Moves output to stage_2_findymail/
+- Moves output to 2_findymail/
 
 Usage:
-    python scripts/process.py                    # Process all CSVs in stage_1_raw/
-    python scripts/process.py batch.csv          # Process specific file
+    python process.py                    # Process all CSVs in 1_raw/
+    python process.py batch.csv          # Process specific file
 
-Input:  stage_1_raw/[filename].csv
-Output: stage_2_findymail/[filename].csv
+Input:  1_raw/[filename].csv
+Output: 2_findymail/[filename].csv
 """
 
 import sys
@@ -24,8 +24,8 @@ from datetime import datetime
 # Project paths
 SCRIPT_DIR = Path(__file__).parent
 PROJECT_ROOT = SCRIPT_DIR.parent
-STAGE_1_DIR = PROJECT_ROOT / "stage_1_raw"
-STAGE_2_DIR = PROJECT_ROOT / "stage_2_findymail"
+INPUT_DIR = SCRIPT_DIR  # 1_raw/
+OUTPUT_DIR = PROJECT_ROOT / "2_findymail"
 MASTER_FILE = PROJECT_ROOT / "master-leads.csv"
 
 # Primary key for deduplication
@@ -148,8 +148,8 @@ def process_file(input_path: Path, master_ids: set) -> tuple[int, int, int, set]
                 new_ids.add(member_id)
                 master_ids.add(member_id)  # Prevent dupes within same batch
     
-    # Write output to stage_2
-    output_path = STAGE_2_DIR / input_path.name
+    # Write output to 2_findymail/
+    output_path = OUTPUT_DIR / input_path.name
     
     with open(output_path, "w", encoding="utf-8", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=COLUMNS_TO_KEEP)
@@ -161,10 +161,10 @@ def process_file(input_path: Path, master_ids: set) -> tuple[int, int, int, set]
 
 def select_file() -> list[Path]:
     """Interactive file selection."""
-    files = sorted(STAGE_1_DIR.glob("*.csv"))
+    files = sorted([f for f in INPUT_DIR.glob("*.csv")])
     
     if not files:
-        print(f"\nERROR: No CSV files found in {STAGE_1_DIR.name}/")
+        print(f"\nERROR: No CSV files found in 1_raw/")
         print("Drop your Vayne exports there and run again.")
         sys.exit(1)
     
@@ -227,7 +227,7 @@ def main():
         
         # Delete original file
         os.remove(input_path)
-        print(f"  ✓ Deleted original from stage_1_raw/")
+        print(f"  ✓ Deleted original from 1_raw/")
     
     # Update master with all new IDs
     if all_new_ids:
@@ -239,8 +239,8 @@ def main():
     print("=" * 50)
     print(f"New leads added to master: {len(all_new_ids)}")
     print(f"Master total: {len(master_ids)}")
-    print(f"\nNext step: Upload files from stage_2_findymail/ to Findymail")
-    print(f"           Then drop results back in stage_2_findymail/")
+    print(f"\nNext step: Upload files from 2_findymail/ to Findymail")
+    print(f"           Then drop results back in 2_findymail/")
 
 
 if __name__ == "__main__":
